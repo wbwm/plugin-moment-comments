@@ -1,0 +1,5 @@
+node_modules/
+.rin/
+bun.lock
+bun.lockb
+*.log

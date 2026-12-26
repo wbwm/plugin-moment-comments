@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 2,
+  "id": "moment-comments",
+  "kind": "plugin",
+  "name": "Moment Comments",
+  "version": "1.0.0",
+  "author": "wbwm",
+  "description": "Guest and member comments on moments with moderation and admin management",
+  "i18n": {
+    "zh-CN": { "name": "动态评论", "description": "为动态增加访客评论与后台审核管理" },
+    "zh-TW": { "name": "動態評論", "description": "為動態增加訪客評論與後台審核管理" },
+    "ja": { "name": "モーメントコメント", "description": "モーメントにゲストコメントと管理審査を追加" }
+  },
+  "defaultEnabled": true,
+  "affectsPublicSite": true,
+  "server": "./src/server.ts",
+  "admin": "./src/admin.ts",
+  "migrations": "./src/migrations.ts",
+  "serverCapabilities": {
+    "routes": ["/v1/moment-comments", "/v1/admin/moment-comments"],
+    "publicReadRoutes": ["/v1/moment-comments"]
+  }
+}
