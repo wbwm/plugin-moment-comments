@@ -4,7 +4,7 @@ import type { ServerEnv } from "@openrin/server";
 import { requirePermission } from "@openrin/server/auth";
 import { AppError } from "@openrin/server/errors";
 import { parseOptionalPagination } from "@openrin/server/utils";
-import { mapAdminMomentComment, type MomentCommentRow } from "./storage.ts";
+import { ensureMomentCommentsTable, mapAdminMomentComment, type MomentCommentRow } from "./storage.ts";
 import { ModerateMomentCommentSchema } from "./types.ts";
 
 const ADMIN_SELECT = `SELECT c.id, c.moment_id, c.parent_id, c.user_id, c.guest_name,
@@ -22,6 +22,7 @@ export function createAdminMomentCommentsRoutes() {
 
   app.get("/", async (c) => {
     const rawDb = c.get("rawDb") as unknown as D1Database;
+    await ensureMomentCommentsTable(rawDb);
     const status = c.req.query("status");
     const validStatus = status === "pending" || status === "approved" || status === "rejected";
     const momentId = Number.parseInt(c.req.query("momentId") ?? "", 10);

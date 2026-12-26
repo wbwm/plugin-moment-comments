@@ -3,6 +3,7 @@ import * as v from "@openrin/contracts/validate";
 import type { ServerEnv } from "@openrin/server";
 import { AppError } from "@openrin/server/errors";
 import {
+  ensureMomentCommentsTable,
   getMomentExists,
   insertMomentComment,
   listApprovedByMoments,
@@ -41,6 +42,7 @@ export function createPublicMomentCommentsRoutes() {
       throw AppError.raw("BAD_REQUEST", 400, "Invalid momentId");
     }
     const db = c.get("rawDb") as unknown as D1Database;
+    await ensureMomentCommentsTable(db);
     const byMoment = await listApprovedByMoments(db, ids);
     c.header("Cache-Control", "no-store");
     if (Number.isSafeInteger(single) && single > 0) {
@@ -82,6 +84,7 @@ export function createPublicMomentCommentsRoutes() {
     }
 
     const db = c.get("rawDb") as unknown as D1Database;
+    await ensureMomentCommentsTable(db);
     const config = await readMomentCommentsConfig(db);
     if (!(await getMomentExists(db, input.momentId))) {
       throw AppError.raw("NOT_FOUND", 404, "Moment not found");

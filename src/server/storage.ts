@@ -1,3 +1,4 @@
+import { MOMENT_COMMENTS_MIGRATIONS } from "../migrations.ts";
 import {
   type AdminMomentCommentDTO,
   type MomentCommentDTO,
@@ -5,6 +6,25 @@ import {
   type MomentCommentsConfig,
   parseCommentsConfig,
 } from "./types.ts";
+
+let tableReady = false;
+
+/** Ensure the plugin table exists even if admin has not applied bundled migrations yet. */
+export async function ensureMomentCommentsTable(db: D1Database): Promise<void> {
+  if (tableReady) return;
+  const existing = await db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'moment_comments'")
+    .first();
+  if (existing) {
+    tableReady = true;
+    return;
+  }
+  const sql = MOMENT_COMMENTS_MIGRATIONS[0]?.sql ?? "";
+  for (const statement of sql.split(";").map((s) => s.trim()).filter(Boolean)) {
+    await db.prepare(statement).run();
+  }
+  tableReady = true;
+}
 
 export interface MomentCommentRow {
   id: number;
