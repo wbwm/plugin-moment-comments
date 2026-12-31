@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { useAdminI18n } from "@openrin/admin-runtime";
-import { Check, Trash2, X } from "lucide-vue-next";
-import { onMounted, ref } from "vue";
+import { AdminListState, AdminPagination } from "@openrin/admin-ui";
+import {
+  RinBadge,
+  RinButton,
+  RinCard,
+  RinColumn,
+  RinDropdownMenu,
+  type RinDropdownMenuItem,
+  RinRow,
+  RinSegmented,
+} from "@openrin/ui";
+import { Check, ExternalLink, FileText, Trash2, X } from "lucide-vue-next";
+import { computed, onMounted, ref } from "vue";
 import {
   deleteMomentComment,
   listMomentComments,
@@ -11,11 +22,33 @@ import {
 
 const { t } = useAdminI18n();
 const PAGE_SIZE = 20;
-const filter = ref<"" | "pending" | "approved" | "rejected">("");
+type Filter = "" | "pending" | "approved" | "rejected";
+const filter = ref<Filter>("");
 const page = ref(1);
 const data = ref<MomentCommentsListResponse>({ items: [], total: 0, pendingCount: 0 });
 const loading = ref(false);
+const hasLoaded = ref(false);
 const error = ref("");
+
+const statusLabels: Record<string, string> = {
+  pending: "adminMomentComments.pending",
+  approved: "adminMomentComments.approved",
+  rejected: "adminMomentComments.rejected",
+};
+
+function statusLabel(status: string): string {
+  return t(statusLabels[status] ?? "adminMomentComments.status");
+}
+
+const filterOptions = computed(() =>
+  (["", "pending", "approved", "rejected"] as const).map((tab) => ({
+    value: tab,
+    label: tab ? statusLabel(tab) : t("adminMomentComments.all"),
+    ...(tab === "pending" && data.value.pendingCount > 0
+      ? { count: data.value.pendingCount, countTone: "warning" as const }
+      : {}),
+  })),
+);
 
 async function load() {
   loading.value = true;
@@ -26,6 +59,7 @@ async function load() {
       limit: PAGE_SIZE,
       offset: (page.value - 1) * PAGE_SIZE,
     });
+    hasLoaded.value = true;
   } catch {
     error.value = t("adminMomentComments.loadFailed");
   } finally {
@@ -33,9 +67,14 @@ async function load() {
   }
 }
 
-function selectFilter(next: "" | "pending" | "approved" | "rejected") {
+function selectFilter(next: Filter) {
   filter.value = next;
   page.value = 1;
+  void load();
+}
+
+function changePage(next: number) {
+  page.value = next;
   void load();
 }
 
@@ -58,6 +97,41 @@ async function remove(id: number) {
   }
 }
 
+function menuItems(itemId: number, status: string): RinDropdownMenuItem[] {
+  const menu: RinDropdownMenuItem[] = [];
+  if (status !== "rejected") {
+    menu.push({
+      id: "reject",
+      label: t("adminMomentComments.reject"),
+      icon: X,
+      tone: "danger",
+      onSelect: () => {
+        void moderate(itemId, "rejected");
+      },
+    });
+  }
+  if (status !== "approved") {
+    menu.push({
+      id: "approve",
+      label: t("adminMomentComments.approve"),
+      icon: Check,
+      onSelect: () => {
+        void moderate(itemId, "approved");
+      },
+    });
+  }
+  menu.push({
+    id: "delete",
+    label: t("adminMomentComments.delete"),
+    icon: Trash2,
+    tone: "danger",
+    onSelect: () => {
+      void remove(itemId);
+    },
+  });
+  return menu;
+}
+
 function formatTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
@@ -67,100 +141,123 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="mc-admin">
-    <header class="mc-admin-head">
-      <div>
-        <h1>{{ t("adminMomentComments.title") }}</h1>
-        <p>{{ t("adminMomentComments.subtitle") }}</p>
-      </div>
-      <span v-if="data.pendingCount > 0" class="mc-admin-pending">
+  <RinColumn :gap="4">
+    <RinRow :gap="3" align="center" justify="between" wrap>
+      <RinSegmented
+        :model-value="filter"
+        :options="filterOptions"
+        @update:model-value="selectFilter($event as Filter)"
+      />
+      <RinBadge v-if="data.pendingCount > 0" variant="counter" tone="warning">
         {{ t("adminMomentComments.pendingCount", { count: data.pendingCount }) }}
-      </span>
-    </header>
+      </RinBadge>
+    </RinRow>
 
-    <div class="mc-admin-filters">
-      <button
-        v-for="item in ['', 'pending', 'approved', 'rejected'] as const"
-        :key="item || 'all'"
-        type="button"
-        :class="{ active: filter === item }"
-        @click="selectFilter(item)"
+    <p v-if="error" class="rin-text" data-size="xs" style="margin: 0; color: var(--rin-danger, #c0392b);">
+      {{ error }}
+    </p>
+
+    <AdminListState
+      :loading="loading"
+      :has-loaded="hasLoaded"
+      :empty="data.items.length === 0"
+      :loading-text="t('common.loading')"
+      :empty-title="t('adminMomentComments.empty')"
+    >
+      <RinCard
+        v-for="item in data.items"
+        :key="item.id"
+        variant="elevated"
+        padding="md"
       >
-        {{ t(`adminMomentComments.${item || 'all'}`) }}
-      </button>
-    </div>
+        <RinRow :gap="3" align="start" justify="between" wrap>
+          <RinColumn :gap="1" style="flex: 1 1 14rem; min-width: 0;">
+            <RinRow :gap="2" align="center" wrap class="rin-text" data-size="xs">
+              <span class="rin-text" data-weight="semibold">{{ item.authorName }}</span>
+              <span v-if="item.guestEmail" class="rin-text" data-tone="muted">({{ item.guestEmail }})</span>
+              <RinBadge
+                v-if="item.status !== 'approved'"
+                variant="dot"
+                :tone="item.status === 'pending' ? 'warning' : 'muted'"
+              >
+                {{ statusLabel(item.status) }}
+              </RinBadge>
+              <a
+                class="admin-moment-comment-link"
+                :href="`/moments#note-${item.momentId}`"
+                target="_blank"
+                rel="noopener noreferrer"
+                :title="item.momentExcerpt"
+              >
+                <FileText :size="12" />
+                <span>{{ t("adminMomentComments.moment") }} #{{ item.momentId }}：{{ item.momentExcerpt }}</span>
+                <ExternalLink :size="11" />
+              </a>
+            </RinRow>
+            <p class="rin-text" data-size="sm" style="white-space: pre-wrap; word-break: break-word; margin: 0;">
+              {{ item.content }}
+            </p>
+            <RinRow :gap="2" align="center" wrap class="rin-text" data-size="xs" data-tone="muted">
+              <span>{{ formatTime(item.createdAt) }}</span>
+            </RinRow>
+          </RinColumn>
 
-    <p v-if="error" class="mc-admin-error">{{ error }}</p>
+          <RinRow :gap="1" align="center" style="flex-shrink: 0;">
+            <RinButton
+              v-if="item.status !== 'approved'"
+              size="sm"
+              variant="secondary"
+              @click="moderate(item.id, 'approved')"
+            >
+              <Check :size="14" />
+              <span>{{ t("adminMomentComments.approve") }}</span>
+            </RinButton>
+            <RinDropdownMenu
+              :items="menuItems(item.id, item.status)"
+              :aria-label="t('adminMomentComments.actions')"
+            />
+          </RinRow>
+        </RinRow>
+      </RinCard>
+    </AdminListState>
 
-    <div v-if="loading" class="mc-admin-empty">…</div>
-    <div v-else-if="data.items.length === 0" class="mc-admin-empty">
-      {{ t("adminMomentComments.empty") }}
-    </div>
-
-    <ul v-else class="mc-admin-list">
-      <li v-for="item in data.items" :key="item.id" class="mc-admin-card">
-        <div class="mc-admin-meta">
-          <strong>{{ item.authorName }}</strong>
-          <span class="mc-admin-status" :data-status="item.status">
-            {{ t(`adminMomentComments.${item.status}`) }}
-          </span>
-          <time>{{ formatTime(item.createdAt) }}</time>
-        </div>
-        <p class="mc-admin-content">{{ item.content }}</p>
-        <p class="mc-admin-moment" :title="item.momentExcerpt">
-          {{ t("adminMomentComments.moment") }} #{{ item.momentId }}：{{ item.momentExcerpt }}
-        </p>
-        <div class="mc-admin-actions">
-          <button v-if="item.status !== 'approved'" type="button" @click="moderate(item.id, 'approved')">
-            <Check :size="14" /> {{ t("adminMomentComments.approve") }}
-          </button>
-          <button v-if="item.status !== 'rejected'" type="button" @click="moderate(item.id, 'rejected')">
-            <X :size="14" /> {{ t("adminMomentComments.reject") }}
-          </button>
-          <button type="button" class="danger" @click="remove(item.id)">
-            <Trash2 :size="14" /> {{ t("adminMomentComments.delete") }}
-          </button>
-        </div>
-      </li>
-    </ul>
-
-    <nav v-if="data.total > PAGE_SIZE" class="mc-admin-pager">
-      <button type="button" :disabled="page <= 1" @click="page--; load()">
-        {{ t("adminMomentComments.prev") }}
-      </button>
-      <span>{{ t("adminMomentComments.pageInfo", { page, total: Math.ceil(data.total / PAGE_SIZE) }) }}</span>
-      <button type="button" :disabled="page * PAGE_SIZE >= data.total" @click="page++; load()">
-        {{ t("adminMomentComments.next") }}
-      </button>
-    </nav>
-  </div>
+    <AdminPagination
+      :page="page"
+      :page-size="PAGE_SIZE"
+      :total="data.total"
+      :loading="loading"
+      @change="changePage"
+    />
+  </RinColumn>
 </template>
 
-<style scoped>
-.mc-admin { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
-.mc-admin-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.mc-admin-head h1 { margin: 0 0 4px; font-size: 22px; }
-.mc-admin-head p { margin: 0; opacity: .65; font-size: 13px; }
-.mc-admin-pending { background: #fff3cd; color: #8a5a00; padding: 4px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
-.mc-admin-filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-.mc-admin-filters button { padding: 6px 14px; border: 1px solid var(--rin-border, #d8d8d8); border-radius: 6px; background: transparent; cursor: pointer; }
-.mc-admin-filters button.active { background: var(--rin-accent, #17685b); border-color: var(--rin-accent, #17685b); color: #fff; }
-.mc-admin-error { color: #c0392b; }
-.mc-admin-empty { padding: 40px; text-align: center; opacity: .6; }
-.mc-admin-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.mc-admin-card { border: 1px solid var(--rin-border, #e3e3e3); border-radius: 8px; padding: 14px 16px; }
-.mc-admin-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
-.mc-admin-meta time { margin-left: auto; opacity: .6; }
-.mc-admin-status { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #eee; }
-.mc-admin-status[data-status="approved"] { background: #e6f6ec; color: #176b3a; }
-.mc-admin-status[data-status="pending"] { background: #fff3cd; color: #8a5a00; }
-.mc-admin-status[data-status="rejected"] { background: #fdecea; color: #a93226; }
-.mc-admin-content { margin: 10px 0 6px; white-space: pre-wrap; word-break: break-word; }
-.mc-admin-moment { margin: 0 0 10px; font-size: 12px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mc-admin-actions { display: flex; gap: 8px; }
-.mc-admin-actions button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--rin-border, #d8d8d8); border-radius: 6px; background: transparent; cursor: pointer; font-size: 12px; }
-.mc-admin-actions button.danger { color: #c0392b; }
-.mc-admin-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 20px; }
-.mc-admin-pager button { padding: 5px 12px; border: 1px solid var(--rin-border, #d8d8d8); border-radius: 6px; background: transparent; cursor: pointer; }
-.mc-admin-pager button:disabled { opacity: .4; cursor: default; }
+<style scoped lang="less">
+.admin-moment-comment-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 40rem;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--rin-text-muted);
+  font: inherit;
+  font-size: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--rin-motion-fast);
+
+  &:hover {
+    color: var(--rin-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 </style>
