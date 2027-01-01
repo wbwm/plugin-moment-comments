@@ -15,7 +15,7 @@
   "affectsPublicSite": true,
   "server": "./src/server.ts",
   "ssr": "./src/ssr.tsx",
-  "workerRoutes": ["/moments/", "/en/moments/"],
+  "workerRoutes": ["/moment/", "/en/moment/"],
   "admin": "./src/admin.ts",
   "migrations": "./src/migrations.ts",
   "serverCapabilities": {

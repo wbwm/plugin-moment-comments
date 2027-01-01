@@ -55,7 +55,7 @@ export const momentCommentsSsrPlugin = defineSsrPlugin({
         id: "moment-detail",
         match: (path) => {
           const norm = normalizePath(path);
-          const m = /^\/moments\/(\d+)$/.exec(norm);
+          const m = /^\/moment\/(\d+)$/.exec(norm);
           return m ? { id: m[1]! } : null;
         },
         mirrorPaths: () => [],
