@@ -1,7 +1,7 @@
 export const momentCommentsAdmin = {
   adminMomentComments: {
-    title: "动态评论",
-    subtitle: "审核与管理动态下的访客评论",
+    title: "评论管理",
+    subtitle: "审核与管理动态与随笔下的访客评论",
     all: "全部",
     pending: "待审核",
     approved: "已通过",
@@ -14,6 +14,7 @@ export const momentCommentsAdmin = {
     deleteConfirm: "确定永久删除这条评论吗？",
     saveFailed: "操作失败",
     moment: "所属动态",
+    essay: "随笔",
     author: "评论者",
     content: "内容",
     status: "状态",

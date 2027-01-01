@@ -2,8 +2,13 @@ import * as v from "@openrin/contracts/validate";
 
 export type MomentCommentStatus = "pending" | "approved" | "rejected";
 
+/** Comment target: a moment (动态) or an essay (随笔). */
+export type CommentTargetType = "moment" | "essay";
+
 export interface MomentCommentDTO {
   id: number;
+  targetType: CommentTargetType;
+  targetId: number;
   momentId: number;
   parentId: number | null;
   authorName: string;
@@ -17,14 +22,15 @@ export interface MomentCommentDTO {
 
 export interface AdminMomentCommentDTO extends MomentCommentDTO {
   guestEmail: string;
-  momentExcerpt: string;
-  momentCreatedAt: string | null;
+  targetExcerpt: string;
+  targetCreatedAt: string | null;
 }
 
 const PositiveInt = v.pipe(v.number(), v.integer(), v.minValue(1));
 
 export const CreateMomentCommentSchema = v.object({
-  momentId: PositiveInt,
+  momentId: v.optional(PositiveInt),
+  essayId: v.optional(PositiveInt),
   parentId: v.optional(v.nullable(PositiveInt)),
   content: v.string(),
   guestName: v.optional(v.string()),
@@ -75,4 +81,8 @@ export function sanitizeWebsite(raw: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function normalizeTargetType(raw: unknown): CommentTargetType {
+  return raw === "essay" ? "essay" : "moment";
 }

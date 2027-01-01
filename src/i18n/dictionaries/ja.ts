@@ -1,7 +1,7 @@
 export const momentCommentsAdmin = {
   adminMomentComments: {
-    title: "モーメントコメント",
-    subtitle: "モーメントのコメントを審査・管理",
+    title: "コメント管理",
+    subtitle: "モーメントと随筆のコメントを審査・管理",
     all: "すべて",
     pending: "承認待ち",
     approved: "承認済み",
@@ -14,6 +14,7 @@ export const momentCommentsAdmin = {
     deleteConfirm: "このコメントを完全に削除しますか？",
     saveFailed: "操作に失敗しました",
     moment: "対象モーメント",
+    essay: "随筆",
     author: "投稿者",
     content: "内容",
     status: "状態",

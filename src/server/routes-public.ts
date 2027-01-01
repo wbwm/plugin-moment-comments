@@ -4,29 +4,30 @@ import type { ServerEnv } from "@openrin/server";
 import { AppError } from "@openrin/server/errors";
 import {
   ensureMomentCommentsTable,
-  getMomentExists,
-  insertMomentComment,
-  listApprovedByMoments,
+  getTargetExists,
+  insertTargetComment,
+  listApprovedByTargets,
   readMomentCommentsConfig,
 } from "./storage.ts";
 import {
   CreateMomentCommentSchema,
   sanitizeWebsite,
+  type CommentTargetType,
   type CreateMomentCommentInput,
   type MomentCommentStatus,
 } from "./types.ts";
 
 const MAX_CONTENT_LENGTH = 2000;
 const MAX_GUEST_NAME_LENGTH = 40;
-const MAX_MOMENT_IDS = 50;
+const MAX_IDS = 50;
 
-function parseMomentIds(raw: string | undefined): number[] {
+function parseIds(raw: string | undefined): number[] {
   if (!raw) return [];
   const out: number[] = [];
   for (const part of raw.split(",")) {
     const id = Number.parseInt(part.trim(), 10);
     if (Number.isSafeInteger(id) && id > 0 && !out.includes(id)) out.push(id);
-    if (out.length >= MAX_MOMENT_IDS) break;
+    if (out.length >= MAX_IDS) break;
   }
   return out;
 }
@@ -35,20 +36,35 @@ export function createPublicMomentCommentsRoutes() {
   const app = new Router<ServerEnv>();
 
   app.get("/", async (c) => {
-    const single = Number.parseInt(c.req.query("momentId") ?? "", 10);
+    const essaySingle = Number.parseInt(c.req.query("essayId") ?? "", 10);
+    const essayMany = parseIds(c.req.query("essayIds"));
+    const targetType: CommentTargetType =
+      Number.isSafeInteger(essaySingle) && essaySingle > 0 || essayMany.length > 0 ? "essay" : "moment";
+    const single =
+      targetType === "essay"
+        ? essaySingle
+        : Number.parseInt(c.req.query("momentId") ?? "", 10);
     const ids =
-      Number.isSafeInteger(single) && single > 0 ? [single] : parseMomentIds(c.req.query("momentIds"));
+      Number.isSafeInteger(single) && single > 0
+        ? [single]
+        : targetType === "essay"
+          ? essayMany
+          : parseIds(c.req.query("momentIds"));
     if (ids.length === 0) {
-      throw AppError.raw("BAD_REQUEST", 400, "Invalid momentId");
+      throw AppError.raw(
+        "BAD_REQUEST",
+        400,
+        targetType === "essay" ? "Invalid essayId" : "Invalid momentId",
+      );
     }
     const db = c.get("rawDb") as unknown as D1Database;
     await ensureMomentCommentsTable(db);
-    const byMoment = await listApprovedByMoments(db, ids);
+    const byTarget = await listApprovedByTargets(db, targetType, ids);
     c.header("Cache-Control", "no-store");
     if (Number.isSafeInteger(single) && single > 0) {
-      return c.json({ items: byMoment[String(single)] ?? [] });
+      return c.json({ items: byTarget[String(single)] ?? [] });
     }
-    return c.json({ byMoment });
+    return c.json(targetType === "essay" ? { byEssay: byTarget } : { byMoment: byTarget });
   });
 
   app.post("/", async (c) => {
@@ -63,6 +79,11 @@ export function createPublicMomentCommentsRoutes() {
       throw AppError.raw("BAD_REQUEST", 400, "Invalid comment payload");
     }
     const input: CreateMomentCommentInput = parsed.output;
+    const targetType: CommentTargetType = input.essayId != null ? "essay" : "moment";
+    const targetId = targetType === "essay" ? input.essayId : input.momentId;
+    if (!targetId) {
+      throw AppError.raw("BAD_REQUEST", 400, "momentId or essayId is required");
+    }
     const user = c.get("user");
     const isAdmin = user?.role === "admin";
     const content = input.content.trim();
@@ -86,17 +107,21 @@ export function createPublicMomentCommentsRoutes() {
     const db = c.get("rawDb") as unknown as D1Database;
     await ensureMomentCommentsTable(db);
     const config = await readMomentCommentsConfig(db);
-    if (!(await getMomentExists(db, input.momentId))) {
-      throw AppError.raw("NOT_FOUND", 404, "Moment not found");
+    if (!(await getTargetExists(db, targetType, targetId))) {
+      throw AppError.raw(
+        "NOT_FOUND",
+        404,
+        targetType === "essay" ? "Essay not found" : "Moment not found",
+      );
     }
 
     let parentId: number | null = null;
     if (input.parentId != null && input.parentId > 0) {
       const parent = await db
         .prepare(
-          "SELECT id FROM moment_comments WHERE id = ? AND moment_id = ? AND status = 'approved' LIMIT 1",
+          "SELECT id FROM content_comments WHERE id = ? AND target_type = ? AND target_id = ? AND status = 'approved' LIMIT 1",
         )
-        .bind(input.parentId, input.momentId)
+        .bind(input.parentId, targetType, targetId)
         .first();
       if (!parent) throw AppError.raw("BAD_REQUEST", 400, "Invalid parent comment");
       parentId = input.parentId;
@@ -110,10 +135,7 @@ export function createPublicMomentCommentsRoutes() {
       const value = user ? String(user.id) : clientIp || guestName;
       const recent = value
         ? await db
-            .prepare(
-              `SELECT id FROM moment_comments
-               WHERE ${key} = ? AND created_at >= ? LIMIT 1`,
-            )
+            .prepare("SELECT id FROM content_comments WHERE " + key + " = ? AND created_at >= ? LIMIT 1")
             .bind(value, since)
             .first()
         : null;
@@ -129,8 +151,9 @@ export function createPublicMomentCommentsRoutes() {
 
     const authorName = user?.displayName || guestName;
     const status: MomentCommentStatus = config.requireApproval && !isAdmin ? "pending" : "approved";
-    const comment = await insertMomentComment(db, {
-      momentId: input.momentId,
+    const comment = await insertTargetComment(db, {
+      targetType,
+      targetId,
       parentId,
       userId: user?.id ?? null,
       authorName,

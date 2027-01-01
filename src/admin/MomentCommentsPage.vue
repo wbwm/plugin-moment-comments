@@ -184,13 +184,16 @@ onMounted(load);
               </RinBadge>
               <a
                 class="admin-moment-comment-link"
-                :href="`/moments#note-${item.momentId}`"
+                :href="item.targetType === 'essay' ? `/essays/${item.targetId}` : `/moments#note-${item.targetId}`"
                 target="_blank"
                 rel="noopener noreferrer"
-                :title="item.momentExcerpt"
+                :title="item.targetExcerpt"
               >
                 <FileText :size="12" />
-                <span>{{ t("adminMomentComments.moment") }} #{{ item.momentId }}：{{ item.momentExcerpt }}</span>
+                <span>
+                  {{ t(item.targetType === "essay" ? "adminMomentComments.essay" : "adminMomentComments.moment") }}
+                  #{{ item.targetId }}：{{ item.targetExcerpt }}
+                </span>
                 <ExternalLink :size="11" />
               </a>
             </RinRow>

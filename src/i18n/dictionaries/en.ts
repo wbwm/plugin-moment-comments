@@ -1,7 +1,7 @@
 export const momentCommentsAdmin = {
   adminMomentComments: {
-    title: "Moment Comments",
-    subtitle: "Moderate and manage comments on moments",
+    title: "Comments",
+    subtitle: "Moderate and manage comments on moments and essays",
     all: "All",
     pending: "Pending",
     approved: "Approved",
@@ -14,6 +14,7 @@ export const momentCommentsAdmin = {
     deleteConfirm: "Delete this comment permanently?",
     saveFailed: "Action failed",
     moment: "Moment",
+    essay: "Essay",
     author: "Author",
     content: "Content",
     status: "Status",
